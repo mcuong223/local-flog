@@ -1,6 +1,6 @@
 // Cho phép app mở được cả khi không có mạng.
 // Khi sửa index.html, tăng số phiên bản dưới đây để iPhone tải bản mới.
-const CACHE = 'chitieu-v1';
+const CACHE = 'chitieu-v2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
