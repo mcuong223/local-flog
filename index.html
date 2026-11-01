@@ -157,6 +157,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 <script>
 (function(){
 'use strict';
+// Mỗi lần sửa app, tăng số này. sw.js tự lấy số này làm tên cache.
+var APP_VERSION='1.2';
 var KEY='chitieu.v1';
 var DEFAULT_CATS=[
   {id:'an',icon:'🍜',name:'Ăn uống'},
@@ -237,8 +239,12 @@ function render(){
   $('#main').innerHTML=html;
 }
 
+var updateReady=false;
 function renderBanners(){
   var out='';
+  if(updateReady){
+    out+='<div class="banner"><span>🎉</span><span>Đã có bản cập nhật mới.</span><button class="btn sm" style="margin-left:auto;min-height:34px" data-action="reload">Tải lại</button></div>';
+  }
   if(!isStandalone()&&!state.hideInstall){
     out+='<div class="banner"><span>📲</span><span>Để dùng như app: trong Safari bấm <b>Chia sẻ</b> → <b>Thêm vào MH chính</b>, rồi luôn mở từ icon đó (dữ liệu ở icon và ở tab Safari là riêng nhau).</span><button class="bx" data-action="hideInstall" aria-label="Ẩn">✕</button></div>';
   }
@@ -305,7 +311,8 @@ function renderSettings(){
       '<button class="row" data-action="csv"><span class="ico">📄</span><span class="rmain"><span class="rtitle">Xuất CSV</span><span class="rsub">Mở bằng Excel / Google Sheets / Numbers</span></span></button>'+
       '<button class="row danger" data-action="wipe"><span class="ico">🗑️</span><span class="rmain">Xóa toàn bộ dữ liệu</span></button>'+
     '</div>'+
-    '<p class="note">Dữ liệu chỉ nằm trên máy này, không gửi đi đâu. Tổng cộng '+state.expenses.length+' khoản. Sao lưu gần nhất: '+lb+'.</p>';
+    '<p class="note">Dữ liệu chỉ nằm trên máy này, không gửi đi đâu. Tổng cộng '+state.expenses.length+' khoản. Sao lưu gần nhất: '+lb+'.</p>'+
+    '<p class="note" style="text-align:center;padding-top:24px">Phiên bản '+APP_VERSION+'</p>';
 }
 
 /* ---------- Sheet ---------- */
@@ -439,6 +446,7 @@ document.addEventListener('click',function(ev){
     case 'save':saveForm();break;
     case 'del':deleteCurrent();break;
     case 'k000':setAmt(digits($('#fAmt').value+'000'));$('#fAmt').focus();break;
+    case 'reload':location.reload();break;
     case 'hideInstall':state.hideInstall=true;save();render();break;
     case 'addcat':
       var name=$('#ncName').value.trim(),icon=Array.from($('#ncIcon').value.trim()).slice(0,2).join('')||'🏷️';
@@ -464,7 +472,14 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)rend
 render();
 
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
-  window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});
+  // Nếu trang đang do bản cũ điều khiển mà bản mới vừa cài xong → báo cho người dùng tải lại
+  var hadController=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',function(){
+    if(!hadController)return;
+    updateReady=true;
+    if(!$('#sheet').classList.contains('open')){view.tab='log';render();window.scrollTo(0,0);}
+  });
+  window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js?v='+APP_VERSION).catch(function(){});});
 }
 })();
 </script>

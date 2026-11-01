@@ -1,10 +1,17 @@
 // Cho phép app mở được cả khi không có mạng.
-// Khi sửa index.html, tăng số phiên bản dưới đây để iPhone tải bản mới.
-const CACHE = 'chitieu-v2';
+// Tên cache lấy theo APP_VERSION trong index.html (truyền qua ?v=...),
+// nên khi cập nhật app chỉ cần tăng APP_VERSION.
+const VERSION = new URL(self.location.href).searchParams.get('v') || '0';
+const CACHE = 'chitieu-' + VERSION;
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: 'reload' để bỏ qua bộ nhớ đệm HTTP của GitHub Pages, lấy đúng bản mới nhất
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (e) => {
