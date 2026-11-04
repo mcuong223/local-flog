@@ -98,6 +98,20 @@ button{font:inherit;color:inherit;cursor:pointer}
 .amt input{flex:1;min-width:0;border:0;background:none;color:var(--ink);font-size:36px;font-weight:700;outline:none;font-variant-numeric:tabular-nums;padding:0}
 .amt .cur{font-size:24px;color:var(--muted)}
 .k000{border:1px solid var(--line);background:var(--chip);border-radius:10px;padding:6px 10px;font-size:15px;font-weight:600}
+.kbtog{border:1px solid var(--line);background:var(--chip);border-radius:10px;width:40px;height:36px;font-size:18px;line-height:1;flex:none}
+.amt.err{border-bottom-color:var(--danger)}
+.amt.err input::placeholder{color:var(--danger)}
+.amt input[readonly]{cursor:default}
+/* Bàn phím số gắn trong form */
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 12px}
+.pad button{height:52px;border:0;border-radius:12px;background:var(--chip);font-size:24px;font-weight:500;
+  font-variant-numeric:tabular-nums;touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:transform .06s,background-color .06s}
+.pad button:active{transform:scale(.96);background:var(--line)}
+.pad .fn{font-size:19px;font-weight:600;color:var(--muted)}
+.meta{display:flex;gap:8px}
+.meta #fNote{flex:1;min-width:0}
+.meta #fDate{width:150px;flex:none}
+button{touch-action:manipulation}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
 .chip{border:1px solid var(--line);background:var(--chip);border-radius:999px;padding:7px 12px;font-size:15px}
 .chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
@@ -110,6 +124,19 @@ button{font:inherit;color:inherit;cursor:pointer}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
   background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;opacity:0;transition:.2s;pointer-events:none;z-index:20;white-space:nowrap}
 .toast.show{opacity:1;transform:translateX(-50%)}
+/* Khi form đang mở, đưa thông báo lên trên để không che bàn phím số */
+body.sheet-open .toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
+/* iPhone màn hình nhỏ (SE, mini): thu gọn để cả form vừa một màn hình */
+@media (max-height:740px){
+  .pad{gap:6px;margin:2px 0 10px}
+  .pad button{height:44px;font-size:22px}
+  .chips{margin:10px 0;gap:6px}
+  .chip{padding:5px 10px;font-size:14px}
+  .amt input{font-size:32px}
+  .field{min-height:42px;padding:9px 12px;margin-bottom:8px}
+  .btn{padding:12px}
+  .grab{margin-bottom:6px}
+}
 </style>
 </head>
 <body>
@@ -139,14 +166,23 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="stitle">
   <div class="grab"></div>
   <div class="shead"><b id="stitle">Thêm khoản chi</b><button class="link" data-action="close">Đóng</button></div>
-  <div class="amt">
+  <div class="amt" id="amtBox">
     <input id="fAmt" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="Số tiền">
     <span class="cur">₫</span>
-    <button class="k000" type="button" data-action="k000">000</button>
+    <button class="k000" type="button" data-action="k000" id="k000">000</button>
+    <button class="kbtog" type="button" data-action="togglekb" id="kbTog" aria-label="Đổi cách nhập"></button>
   </div>
   <div class="chips" id="fCats"></div>
-  <input id="fNote" class="field" placeholder="Ghi chú (không bắt buộc)" maxlength="100" enterkeyhint="done">
-  <input id="fDate" class="field" type="date" aria-label="Ngày">
+  <div class="meta">
+    <input id="fNote" class="field" placeholder="Ghi chú" maxlength="100" enterkeyhint="done">
+    <input id="fDate" class="field" type="date" aria-label="Ngày">
+  </div>
+  <div class="pad" id="pad" aria-label="Bàn phím số">
+    <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+    <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+    <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+    <button type="button" data-key="000" class="fn">000</button><button type="button" data-key="0">0</button><button type="button" data-key="back" class="fn" aria-label="Xóa 1 số (giữ để xóa hết)">⌫</button>
+  </div>
   <button class="btn" data-action="save">Lưu</button>
   <button class="btn ghost" data-action="del" id="fDel">Xóa khoản này</button>
 </div>
@@ -158,7 +194,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 (function(){
 'use strict';
 // Mỗi lần sửa app, tăng số này. sw.js tự lấy số này làm tên cache.
-var APP_VERSION='1.2';
+var APP_VERSION='1.3';
 var KEY='chitieu.v1';
 var DEFAULT_CATS=[
   {id:'an',icon:'🍜',name:'Ăn uống'},
@@ -341,12 +377,32 @@ function openSheet(id){
   selCat=editing?editing.cat:(hasLast?state.lastCat:(state.cats[0]&&state.cats[0].id));
   renderChips();
   $('#fDel').hidden=!editing;
-  $('#ov').classList.add('open');$('#sheet').classList.add('open');
-  if(!editing)$('#fAmt').focus();
+  $('#amtBox').classList.remove('err');
+  applyInputMode();
+  $('#ov').classList.add('open');$('#sheet').classList.add('open');document.body.classList.add('sheet-open');
+  if(!editing&&inputMode()==='kb')$('#fAmt').focus();
+}
+/* Cách nhập số tiền: 'pad' = bàn phím số trong app (mặc định), 'kb' = bàn phím iPhone */
+function inputMode(){return state.inputMode==='kb'?'kb':'pad';}
+function applyInputMode(){
+  var kb=inputMode()==='kb',inp=$('#fAmt');
+  inp.readOnly=!kb;
+  inp.setAttribute('inputmode',kb?'numeric':'none');
+  $('#pad').hidden=kb;
+  $('#k000').hidden=!kb;
+  $('#kbTog').textContent=kb?'🔢':'⌨️';
+  $('#kbTog').setAttribute('aria-label',kb?'Dùng bàn phím số trong app':'Dùng bàn phím iPhone');
+}
+function padPress(k){
+  var d=digits($('#fAmt').value);
+  if(k==='back')d=d.slice(0,-1);
+  else d=digits(d+k);
+  setAmt(d);
+  $('#amtBox').classList.remove('err');
 }
 function closeSheet(){
   if(document.activeElement)document.activeElement.blur();
-  $('#ov').classList.remove('open');$('#sheet').classList.remove('open');
+  $('#ov').classList.remove('open');$('#sheet').classList.remove('open');document.body.classList.remove('sheet-open');
   editing=null;
   // iOS hay để trang bị lệch sau khi bàn phím thu về: đưa trang về đúng vị trí cũ
   setTimeout(function(){window.scrollTo(0,savedY);},60);
@@ -356,7 +412,11 @@ function digits(v){return v.replace(/\D/g,'').replace(/^0+/,'').slice(0,13);}
 function setAmt(d){$('#fAmt').value=d?nf.format(Number(d)):'';}
 function saveForm(){
   var amount=Number(digits($('#fAmt').value))||0;
-  if(amount<=0){toast('Nhập số tiền');$('#fAmt').focus();return;}
+  if(amount<=0){
+    toast('Nhập số tiền');$('#amtBox').classList.add('err');
+    if(inputMode()==='kb')$('#fAmt').focus();
+    return;
+  }
   if(!selCat){toast('Chọn danh mục');return;}
   var date=$('#fDate').value||ymd(new Date());
   var note=$('#fNote').value.trim();
@@ -446,6 +506,10 @@ document.addEventListener('click',function(ev){
     case 'save':saveForm();break;
     case 'del':deleteCurrent();break;
     case 'k000':setAmt(digits($('#fAmt').value+'000'));$('#fAmt').focus();break;
+    case 'togglekb':
+      state.inputMode=inputMode()==='kb'?'pad':'kb';save();applyInputMode();
+      if(state.inputMode==='kb')$('#fAmt').focus();else $('#fAmt').blur();
+      break;
     case 'reload':location.reload();break;
     case 'hideInstall':state.hideInstall=true;save();render();break;
     case 'addcat':
@@ -462,6 +526,22 @@ document.addEventListener('click',function(ev){
 });
 var k000=document.querySelector('.k000');
 k000.addEventListener('mousedown',function(e){e.preventDefault();});
+/* Bàn phím số: bấm để nhập, giữ ⌫ khoảng nửa giây để xóa hết */
+(function(){
+  var pad=$('#pad'),holdT=null,held=false;
+  pad.addEventListener('pointerdown',function(e){
+    var b=e.target.closest('[data-key="back"]');if(!b)return;
+    held=false;clearTimeout(holdT);
+    holdT=setTimeout(function(){held=true;setAmt('');},500);
+  });
+  ['pointerup','pointerleave','pointercancel'].forEach(function(t){pad.addEventListener(t,function(){clearTimeout(holdT);});});
+  pad.addEventListener('click',function(e){
+    var b=e.target.closest('[data-key]');if(!b)return;
+    if(b.dataset.key==='back'&&held){held=false;return;}
+    padPress(b.dataset.key);
+  });
+  pad.addEventListener('contextmenu',function(e){e.preventDefault();});
+})();
 $('#fAmt').addEventListener('input',function(){setAmt(digits(this.value));});
 $('#fAmt').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();$('#fNote').focus();}});
 $('#fNote').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();saveForm();}});
