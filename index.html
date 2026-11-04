@@ -110,7 +110,23 @@ button{font:inherit;color:inherit;cursor:pointer}
 .pad .fn{font-size:19px;font-weight:600;color:var(--muted)}
 .meta{display:flex;gap:8px}
 .meta #fNote{flex:1;min-width:0}
-.meta #fDate{width:150px;flex:none}
+.meta #fDate{width:150px;flex:none;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:6px;white-space:nowrap}
+.meta #fDate.on{border-color:var(--accent)}
+/* Lịch chọn ngày: chạm vào ngày là chọn và đóng luôn */
+.cal{margin:0 0 12px}
+.calhead{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.calhead .mm{flex:1;font-weight:600;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.calhead .nb{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:18px;line-height:1}
+.calhead .nb:disabled{opacity:.3}
+.calhead .q{border:1px solid var(--line);background:var(--chip);border-radius:999px;padding:6px 10px;font-size:14px}
+.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.calgrid .wd{font-size:12px;color:var(--muted);text-align:center;padding:2px 0}
+.calgrid button{height:40px;border:0;border-radius:10px;background:none;font-size:16px;font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none}
+.calgrid button:active{background:var(--line)}
+.calgrid button.today{color:var(--accent);font-weight:700}
+.calgrid button.sel{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.calgrid button:disabled{opacity:.25}
+.calgrid button.has::after{content:'';display:block;width:4px;height:4px;border-radius:2px;background:currentColor;opacity:.45;margin:1px auto 0}
 button{touch-action:manipulation}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
 .chip{border:1px solid var(--line);background:var(--chip);border-radius:999px;padding:7px 12px;font-size:15px}
@@ -130,6 +146,8 @@ body.sheet-open .toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
 @media (max-height:740px){
   .pad{gap:6px;margin:2px 0 10px}
   .pad button{height:44px;font-size:22px}
+  .calgrid button{height:34px;font-size:15px}
+  .calhead .nb{width:32px;height:32px}
   .chips{margin:10px 0;gap:6px}
   .chip{padding:5px 10px;font-size:14px}
   .amt input{font-size:32px}
@@ -175,8 +193,9 @@ body.sheet-open .toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
   <div class="chips" id="fCats"></div>
   <div class="meta">
     <input id="fNote" class="field" placeholder="Ghi chú" maxlength="100" enterkeyhint="done">
-    <input id="fDate" class="field" type="date" aria-label="Ngày">
+    <button type="button" id="fDate" class="field" data-action="pickdate" aria-label="Chọn ngày"></button>
   </div>
+  <div class="cal" id="cal" hidden></div>
   <div class="pad" id="pad" aria-label="Bàn phím số">
     <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
     <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
@@ -194,7 +213,7 @@ body.sheet-open .toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
 (function(){
 'use strict';
 // Mỗi lần sửa app, tăng số này. sw.js tự lấy số này làm tên cache.
-var APP_VERSION='1.3';
+var APP_VERSION='1.4';
 var KEY='chitieu.v1';
 var DEFAULT_CATS=[
   {id:'an',icon:'🍜',name:'Ăn uống'},
@@ -358,12 +377,50 @@ function renderChips(){
     return '<button type="button" class="chip'+(c.id===selCat?' on':'')+'" data-cat="'+esc(c.id)+'">'+esc(c.icon)+' '+esc(c.name)+'</button>';
   }).join('');
 }
+/* Ngày mặc định cho khoản mới: ngày đã chọn gần nhất (chỉ nhớ trong lần mở app này),
+   nếu chưa chọn thì là hôm nay. Mở lại app là về hôm nay. */
+var lastPickedDate=null;
 function defaultDate(){
-  var now=new Date();
-  if(view.y===now.getFullYear()&&view.m===now.getMonth())return ymd(now);
-  if(isCurrentOrFuture(view.y,view.m))return ymd(now);
-  return ymd(new Date(view.y,view.m+1,0));
+  var today=ymd(new Date());
+  return lastPickedDate&&lastPickedDate<=today?lastPickedDate:today;
 }
+var fDateVal='',calY=0,calM=0;
+function shortDay(s){
+  var t=new Date(),today=ymd(t);t.setDate(t.getDate()-1);
+  if(s===today)return 'Hôm nay';
+  if(s===ymd(t))return 'Hôm qua';
+  var p=s.split('-').map(Number),d=new Date(p[0],p[1]-1,p[2]);
+  return ['CN','T2','T3','T4','T5','T6','T7'][d.getDay()]+', '+pad(p[2])+'/'+pad(p[1]);
+}
+function setDate(s){fDateVal=s;$('#fDate').innerHTML='<span>'+esc(shortDay(s))+'</span><span aria-hidden="true" style="color:var(--muted)">▾</span>';}
+function calOpen(){return !$('#cal').hidden;}
+function openCal(){
+  if(document.activeElement)document.activeElement.blur();
+  var p=fDateVal.split('-').map(Number);calY=p[0];calM=p[1]-1;
+  renderCal();$('#cal').hidden=false;$('#pad').hidden=true;$('#fDate').classList.add('on');
+}
+function closeCal(){
+  $('#cal').hidden=true;$('#fDate').classList.remove('on');
+  $('#pad').hidden=inputMode()==='kb';
+}
+function renderCal(){
+  var now=new Date(),today=ymd(now),first=new Date(calY,calM,1),n=new Date(calY,calM+1,0).getDate();
+  var lead=(first.getDay()+6)%7; // tuần bắt đầu từ Thứ Hai
+  var has={};monthItems(calY,calM).forEach(function(e){has[e.date]=1;});
+  var h='<div class="calhead"><button type="button" class="nb" data-cal="prev" aria-label="Tháng trước">‹</button>'+
+    '<span class="mm">'+pad(calM+1)+'/'+calY+'</span>'+
+    '<button type="button" class="nb" data-cal="next" aria-label="Tháng sau"'+(isCurrentOrFuture(calY,calM)?' disabled':'')+'>›</button>'+
+    '<button type="button" class="q" data-cal="yday">Hôm qua</button><button type="button" class="q" data-cal="today">Hôm nay</button></div><div class="calgrid">';
+  ['T2','T3','T4','T5','T6','T7','CN'].forEach(function(w){h+='<span class="wd">'+w+'</span>';});
+  for(var i=0;i<lead;i++)h+='<span></span>';
+  for(var d=1;d<=n;d++){
+    var s=calY+'-'+pad(calM+1)+'-'+pad(d),cls=[];
+    if(s===today)cls.push('today');if(s===fDateVal)cls.push('sel');if(has[s])cls.push('has');
+    h+='<button type="button" data-day="'+s+'" class="'+cls.join(' ')+'"'+(s>today?' disabled':'')+'>'+d+'</button>';
+  }
+  $('#cal').innerHTML=h+'</div>';
+}
+function pickDay(s){setDate(s);closeCal();}
 var savedY=0;
 function openSheet(id){
   savedY=window.scrollY;
@@ -372,7 +429,8 @@ function openSheet(id){
   $('#stitle').textContent=editing?'Sửa khoản chi':'Thêm khoản chi';
   $('#fAmt').value=editing?nf.format(editing.amount):'';
   $('#fNote').value=editing?editing.note:'';
-  $('#fDate').value=editing?editing.date:defaultDate();
+  setDate(editing?editing.date:defaultDate());
+  $('#cal').hidden=true;$('#fDate').classList.remove('on');
   var hasLast=state.cats.some(function(c){return c.id===state.lastCat;});
   selCat=editing?editing.cat:(hasLast?state.lastCat:(state.cats[0]&&state.cats[0].id));
   renderChips();
@@ -388,7 +446,7 @@ function applyInputMode(){
   var kb=inputMode()==='kb',inp=$('#fAmt');
   inp.readOnly=!kb;
   inp.setAttribute('inputmode',kb?'numeric':'none');
-  $('#pad').hidden=kb;
+  $('#pad').hidden=kb||calOpen();
   $('#k000').hidden=!kb;
   $('#kbTog').textContent=kb?'🔢':'⌨️';
   $('#kbTog').setAttribute('aria-label',kb?'Dùng bàn phím số trong app':'Dùng bàn phím iPhone');
@@ -418,9 +476,11 @@ function saveForm(){
     return;
   }
   if(!selCat){toast('Chọn danh mục');return;}
-  var date=$('#fDate').value||ymd(new Date());
+  var date=fDateVal||ymd(new Date());
   var note=$('#fNote').value.trim();
   var wasEdit=!!editing;
+  // Nhớ ngày cho khoản mới tiếp theo; chọn hôm nay thì không cần nhớ (để qua ngày mới vẫn đúng)
+  if(!wasEdit)lastPickedDate=date===ymd(new Date())?null:date;
   if(editing){editing.amount=amount;editing.cat=selCat;editing.note=note;editing.date=date;}
   else state.expenses.push({id:uid(),amount:amount,cat:selCat,note:note,date:date,ts:Date.now()});
   state.lastCat=selCat;
@@ -506,7 +566,9 @@ document.addEventListener('click',function(ev){
     case 'save':saveForm();break;
     case 'del':deleteCurrent();break;
     case 'k000':setAmt(digits($('#fAmt').value+'000'));$('#fAmt').focus();break;
+    case 'pickdate':if(calOpen())closeCal();else openCal();break;
     case 'togglekb':
+      if(calOpen())closeCal();
       state.inputMode=inputMode()==='kb'?'pad':'kb';save();applyInputMode();
       if(state.inputMode==='kb')$('#fAmt').focus();else $('#fAmt').blur();
       break;
@@ -542,24 +604,47 @@ k000.addEventListener('mousedown',function(e){e.preventDefault();});
   });
   pad.addEventListener('contextmenu',function(e){e.preventDefault();});
 })();
+$('#cal').addEventListener('click',function(e){
+  var b=e.target.closest('[data-day],[data-cal]');if(!b||b.disabled)return;
+  if(b.dataset.day){pickDay(b.dataset.day);return;}
+  var t=new Date();
+  switch(b.dataset.cal){
+    case 'prev':calM--;if(calM<0){calM=11;calY--;}renderCal();break;
+    case 'next':if(!isCurrentOrFuture(calY,calM)){calM++;if(calM>11){calM=0;calY++;}renderCal();}break;
+    case 'today':pickDay(ymd(t));break;
+    case 'yday':t.setDate(t.getDate()-1);pickDay(ymd(t));break;
+  }
+});
+$('#fAmt').addEventListener('focus',function(){if(calOpen())closeCal();});
+$('#fNote').addEventListener('focus',function(){if(calOpen())closeCal();});
 $('#fAmt').addEventListener('input',function(){setAmt(digits(this.value));});
 $('#fAmt').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();$('#fNote').focus();}});
 $('#fNote').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();saveForm();}});
 $('#fileIn').addEventListener('change',function(){if(this.files&&this.files[0])restoreFrom(this.files[0]);});
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSheet();});
-document.addEventListener('visibilitychange',function(){if(!document.hidden)render();});
+/* Kiểm tra bản mới: tải index.html mới nhất (không qua bộ nhớ đệm) và so số phiên bản.
+   Chạy khi mở app và mỗi lần quay lại app (iOS thường giữ app chạy nền, không tải lại trang). */
+var lastCheck=0;
+function checkUpdate(){
+  if(updateReady||!navigator.onLine||Date.now()-lastCheck<5000)return;
+  lastCheck=Date.now();
+  fetch('index.html?check='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():'';}).then(function(t){
+    var m=/var APP_VERSION='([^']+)'/.exec(t);
+    if(m&&m[1]!==APP_VERSION){
+      updateReady=true;
+      if(!$('#sheet').classList.contains('open')){view.tab='log';render();window.scrollTo(0,0);}
+    }
+  }).catch(function(){});
+}
+document.addEventListener('visibilitychange',function(){if(!document.hidden){render();checkUpdate();}});
 
 render();
 
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
-  // Nếu trang đang do bản cũ điều khiển mà bản mới vừa cài xong → báo cho người dùng tải lại
-  var hadController=!!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange',function(){
-    if(!hadController)return;
-    updateReady=true;
-    if(!$('#sheet').classList.contains('open')){view.tab='log';render();window.scrollTo(0,0);}
+  window.addEventListener('load',function(){
+    navigator.serviceWorker.register('sw.js?v='+APP_VERSION).catch(function(){});
+    setTimeout(checkUpdate,1500);
   });
-  window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js?v='+APP_VERSION).catch(function(){});});
 }
 })();
 </script>

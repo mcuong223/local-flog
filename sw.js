@@ -4,9 +4,11 @@
 const VERSION = new URL(self.location.href).searchParams.get('v') || '0';
 const CACHE = 'chitieu-' + VERSION;
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+// Chờ mạng tối đa bấy nhiêu ms khi mở app, quá thì dùng bản đã lưu cho nhanh
+const NETWORK_TIMEOUT = 3000;
 
 self.addEventListener('install', (e) => {
-  // cache: 'reload' để bỏ qua bộ nhớ đệm HTTP của GitHub Pages, lấy đúng bản mới nhất
+  // cache: 'reload' để bỏ qua bộ nhớ đệm HTTP, lấy đúng bản mới nhất
   e.waitUntil(
     caches.open(CACHE)
       .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
@@ -22,17 +24,51 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+function isPage(req, url) {
+  return req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
+}
+
+// Trang chính: ưu tiên mạng (luôn lấy bản mới nhất, bỏ qua bộ nhớ đệm HTTP),
+// mất mạng hoặc mạng quá chậm thì dùng bản đã lưu.
+async function networkFirst(req, url) {
+  const cache = await caches.open(CACHE);
+  const key = url.pathname.endsWith('/') ? './' : './index.html';
+  const net = fetch(url.origin + url.pathname, { cache: 'no-store', credentials: 'same-origin' })
+    .then((res) => {
+      if (res && res.ok && res.type === 'basic') {
+        const copy = res.clone();
+        cache.put('./', copy.clone());
+        cache.put('./index.html', copy);
+      }
+      return res;
+    });
+  const timeout = new Promise((resolve) => setTimeout(resolve, NETWORK_TIMEOUT, null));
+  try {
+    const res = await Promise.race([net, timeout]);
+    if (res && res.ok) return res;
+  } catch (err) { /* mất mạng */ }
+  const cached = (await cache.match(key)) || (await cache.match('./index.html'));
+  if (cached) return cached;
+  return net; // chưa có gì trong cache: đành chờ mạng
+}
+
+// Icon, manifest...: dùng bản đã lưu cho nhanh, đồng thời tải bản mới ở nền
+async function staleWhileRevalidate(e, req) {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(req, { ignoreSearch: true });
+  const net = fetch(req, { cache: 'no-cache' })
+    .then((res) => { if (res && res.ok) cache.put(req, res.clone()); return res; })
+    .catch(() => null);
+  if (cached) { e.waitUntil(net); return cached; }
+  return (await net) || Response.error();
+}
+
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-  if (new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(
-    caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(e.request, { ignoreSearch: true });
-      const network = fetch(e.request)
-        .then((res) => { if (res && res.ok) cache.put(e.request, res.clone()); return res; })
-        .catch(() => null);
-      if (cached) { e.waitUntil(network); return cached; }
-      return (await network) || (await cache.match('./index.html'));
-    })
-  );
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+  if (url.searchParams.has('check')) return; // kiểm tra phiên bản: đi thẳng ra mạng
+  if (url.pathname.endsWith('/sw.js')) return;
+  e.respondWith(isPage(req, url) ? networkFirst(req, url) : staleWhileRevalidate(e, req));
 });
