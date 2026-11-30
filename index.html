@@ -70,6 +70,18 @@ button{font:inherit;color:inherit;cursor:pointer}
 .rsub{display:block;color:var(--muted);font-size:13px}
 .ramt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .rline{display:flex;justify-content:space-between;gap:8px}
+/* Thống kê: bấm vào hạng mục để xem các khoản chi bên trong */
+.chev{color:var(--muted);font-size:13px;flex:none;width:14px;text-align:center;transition:transform .15s}
+.row[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.row[aria-expanded="true"]{background:var(--chip)}
+.row[aria-expanded="true"] .ico{background:var(--card)}
+.sublist{background:var(--bg);border-top:1px solid var(--line)}
+.srow{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;text-align:left;padding:10px 14px 10px 64px;font-size:15px}
+.srow+.srow{border-top:1px solid var(--line)}
+.srow .sd{color:var(--muted);font-size:13px;width:44px;flex:none;font-variant-numeric:tabular-nums}
+.srow .st{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .ramt{font-weight:500}
+.srow.more{justify-content:center;color:var(--accent);padding-left:14px}
 .row.danger{color:var(--danger)}
 .empty{text-align:center;color:var(--muted);padding:56px 16px}
 .note{color:var(--muted);font-size:13px;padding:10px 4px 0;margin:0}
@@ -225,7 +237,7 @@ body.sheet-open .toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
 (function(){
 'use strict';
 // Mỗi lần sửa app, tăng số này. sw.js tự lấy số này làm tên cache.
-var APP_VERSION='1.5';
+var APP_VERSION='1.6';
 var KEY='chitieu.v1';
 var DEFAULT_CATS=[
   {id:'an',icon:'🍜',name:'Ăn uống'},
@@ -272,7 +284,7 @@ migrate();
 
 /* ---------- View state ---------- */
 var t0=new Date();
-var view={y:t0.getFullYear(),m:t0.getMonth(),tab:'log'};
+var view={y:t0.getFullYear(),m:t0.getMonth(),tab:'log',openCat:null,showAll:false};
 function isCurrentOrFuture(y,m){var d=new Date();return y>d.getFullYear()||(y===d.getFullYear()&&m>=d.getMonth());}
 function catOf(id){
   for(var i=0;i<state.cats.length;i++)if(state.cats[i].id===id)return state.cats[i];
@@ -383,11 +395,27 @@ function renderStats(items,total){
   }
   var big=items.reduce(function(a,b){return b.amount>a.amount?b:a;});
   return cmp+'<div class="card" style="margin-top:'+(cmp?'0':'16px')+'">'+rows.map(function(r){
-    return '<div class="row"><span class="ico">'+esc(r.c.icon)+'</span><span class="rmain"><span class="rline"><span>'+esc(r.c.name)+'</span><span class="ramt">'+money(r.v)+'</span></span>'+
-      '<span class="bar"><i style="width:'+(r.v/max*100).toFixed(1)+'%"></i></span><span class="rsub">'+Math.round(r.v/total*100)+'% · '+r.n+' khoản</span></span></div>';
+    var open=view.openCat===r.c.id;
+    return '<button class="row" data-statcat="'+esc(r.c.id)+'" aria-expanded="'+open+'"><span class="ico">'+esc(r.c.icon)+'</span><span class="rmain"><span class="rline"><span>'+esc(r.c.name)+'</span><span class="ramt">'+money(r.v)+'</span></span>'+
+      '<span class="bar"><i style="width:'+(r.v/max*100).toFixed(1)+'%"></i></span><span class="rsub">'+Math.round(r.v/total*100)+'% · '+r.n+' khoản</span></span><span class="chev" aria-hidden="true">›</span></button>'+
+      (open?renderCatItems(items,r.c.id):'');
   }).join('')+'</div>'+
   '<p class="note">Khoản lớn nhất: '+money(big.amount)+' — '+esc(big.note||catOf(big.cat).name)+' ('+esc(dayLabel(big.date))+')</p>'+
   (state.hideFixed&&fixedCats().length?'<p class="note">Đang không tính '+esc(fixedLabel())+'. Bật lại bằng công tắc phía trên.</p>':'');
+}
+
+/* Danh sách khoản chi của một hạng mục trong tháng: mới nhất trước, bấm để sửa */
+var CAT_LIMIT=20;
+function renderCatItems(items,catId){
+  var list=items.filter(function(e){return e.cat===catId;})
+    .sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.ts-a.ts;});
+  var shown=view.showAll?list:list.slice(0,CAT_LIMIT);
+  return '<div class="sublist">'+shown.map(function(e){
+    var p=e.date.split('-');
+    return '<button class="srow" data-edit="'+esc(e.id)+'"><span class="sd">'+p[2]+'/'+p[1]+'</span><span class="st">'+esc(e.note||catOf(e.cat).name)+'</span><span class="ramt">'+money(e.amount)+'</span></button>';
+  }).join('')+
+  (list.length>shown.length?'<button class="srow more" data-action="showall">Xem thêm '+(list.length-shown.length)+' khoản</button>':'')+
+  '</div>';
 }
 
 function renderSettings(){
@@ -524,7 +552,7 @@ function saveForm(){
   state.lastCat=selCat;
   if(!save())return;
   closeSheet();
-  var p=date.split('-').map(Number);view.y=p[0];view.m=p[1]-1;view.tab='log';
+  var p=date.split('-').map(Number);view.y=p[0];view.m=p[1]-1;if(!wasEdit||view.tab!=='stats')view.tab='log';
   render();
   toast(wasEdit?'Đã cập nhật':'Đã lưu '+money(amount));
 }
@@ -584,10 +612,16 @@ function toast(msg){var el=$('#toast');el.textContent=msg;el.classList.add('show
 
 /* ---------- Events ---------- */
 document.addEventListener('click',function(ev){
-  var el=ev.target.closest('[data-action],[data-edit],[data-delcat],[data-fixcat],[data-tab],[data-cat]');
+  var el=ev.target.closest('[data-action],[data-edit],[data-statcat],[data-delcat],[data-fixcat],[data-tab],[data-cat]');
   if(!el)return;
   if(el.dataset.tab){view.tab=el.dataset.tab;render();window.scrollTo(0,0);return;}
   if(el.dataset.edit){openSheet(el.dataset.edit);return;}
+  if(el.dataset.statcat){
+    var sc=el.dataset.statcat;
+    view.openCat=view.openCat===sc?null:sc;view.showAll=false;render();
+    if(view.openCat){var r=document.querySelector('[data-statcat="'+sc+'"]');if(r&&r.scrollIntoView)r.scrollIntoView({block:'nearest',behavior:'smooth'});}
+    return;
+  }
   if(el.dataset.cat){selCat=el.dataset.cat;renderChips();return;}
   if(el.dataset.fixcat){
     var fcObj=catOf(el.dataset.fixcat);fcObj.fixed=!fcObj.fixed;
@@ -602,13 +636,14 @@ document.addEventListener('click',function(ev){
     state.cats=state.cats.filter(function(x){return x.id!==id;});save();render();return;
   }
   switch(el.dataset.action){
-    case 'prev':view.m--;if(view.m<0){view.m=11;view.y--;}render();break;
-    case 'next':if(!isCurrentOrFuture(view.y,view.m)){view.m++;if(view.m>11){view.m=0;view.y++;}render();}break;
+    case 'prev':view.m--;if(view.m<0){view.m=11;view.y--;}view.showAll=false;render();break;
+    case 'next':if(!isCurrentOrFuture(view.y,view.m)){view.m++;if(view.m>11){view.m=0;view.y++;}view.showAll=false;render();}break;
     case 'add':openSheet(null);break;
     case 'close':closeSheet();break;
     case 'save':saveForm();break;
     case 'del':deleteCurrent();break;
     case 'k000':setAmt(digits($('#fAmt').value+'000'));$('#fAmt').focus();break;
+    case 'showall':view.showAll=true;render();break;
     case 'togglefixed':
       state.hideFixed=!state.hideFixed;save();render();
       toast(state.hideFixed?'Không tính '+fixedLabel():'Đã tính lại '+fixedLabel());
