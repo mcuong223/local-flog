@@ -127,18 +127,19 @@ button{font:inherit;color:inherit;cursor:pointer}
 .amt input[readonly]{cursor:default}
 /* Bàn phím số gắn trong form */
 .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 12px}
-.pad button{height:52px;border:0;border-radius:12px;background:var(--chip);font-size:24px;font-weight:500;
+.pad .key{height:52px;border:0;border-radius:12px;background:var(--chip);font-size:24px;font-weight:500;display:grid;place-items:center;cursor:pointer;
   font-variant-numeric:tabular-nums;touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:transform .06s,background-color .06s}
-.pad button:active{transform:scale(.96);background:var(--line)}
+.pad .key:active{transform:scale(.96);background:var(--line)}
 /* Phản hồi khi bấm: phím lún xuống ngay khi chạm (không chờ :active vốn hay trễ trên iOS),
    số tiền nảy nhẹ mỗi lần đổi, rung ngang khi bấm Lưu mà chưa nhập số */
-.pad button.pressed{transform:scale(.92);background:var(--line);transition:transform .04s,background-color .04s}
+.hsw{position:absolute;width:1px;height:1px;margin:0;opacity:.011;pointer-events:none}
+.pad .key.pressed{transform:scale(.92);background:var(--line);transition:transform .04s,background-color .04s}
 .amt input{transform-origin:left center}
 .amt input.bump{animation:bump .16s ease-out}
 @keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.045)}100%{transform:scale(1)}}
 .amt.shake{animation:shake .32s ease-in-out}
 @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
-@media (prefers-reduced-motion:reduce){.amt input.bump,.amt.shake{animation:none}.pad button.pressed{transform:none}}
+@media (prefers-reduced-motion:reduce){.amt input.bump,.amt.shake{animation:none}.pad .key.pressed{transform:none}}
 .pad .fn{font-size:19px;font-weight:600;color:var(--muted)}
 .meta{display:flex;gap:8px}
 .meta #fNote{flex:1;min-width:0}
@@ -198,7 +199,7 @@ body.sheet-open .toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
 /* iPhone màn hình nhỏ (SE, mini): thu gọn để cả form vừa một màn hình */
 @media (max-height:740px){
   .pad{gap:6px;margin:2px 0 10px}
-  .pad button{height:44px;font-size:22px}
+  .pad .key{height:44px;font-size:22px}
   .calgrid button{height:34px;font-size:15px}
   .calhead .nb{width:32px;height:32px}
   .chips{margin:10px 0;gap:6px}
@@ -253,11 +254,15 @@ body.sheet-open .toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
     <button type="button" id="fDate" class="field" data-action="pickdate" aria-label="Chọn ngày"></button>
   </div>
   <div class="cal" id="cal" hidden></div>
+  <!-- Mỗi phím là nhãn (label) của công tắc ẩn #hsw: chạm vào phím là bật/tắt công tắc,
+       iOS tạo một nhịp rung nhẹ. Code không thể tự gây rung (Apple chặn từ iOS 26.5),
+       nhưng chạm trực tiếp như thế này vẫn rung. -->
+  <input type="checkbox" switch id="hsw" class="hsw" tabindex="-1" aria-hidden="true">
   <div class="pad" id="pad" aria-label="Bàn phím số">
-    <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
-    <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
-    <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
-    <button type="button" data-key="000" class="fn">000</button><button type="button" data-key="0">0</button><button type="button" data-key="back" class="fn" aria-label="Xóa 1 số (giữ để xóa hết)">⌫</button>
+    <label class="key" for="hsw" role="button" data-key="1">1</label><label class="key" for="hsw" role="button" data-key="2">2</label><label class="key" for="hsw" role="button" data-key="3">3</label>
+    <label class="key" for="hsw" role="button" data-key="4">4</label><label class="key" for="hsw" role="button" data-key="5">5</label><label class="key" for="hsw" role="button" data-key="6">6</label>
+    <label class="key" for="hsw" role="button" data-key="7">7</label><label class="key" for="hsw" role="button" data-key="8">8</label><label class="key" for="hsw" role="button" data-key="9">9</label>
+    <label class="key fn" for="hsw" role="button" data-key="000">000</label><label class="key" for="hsw" role="button" data-key="0">0</label><label class="key fn" for="hsw" role="button" data-key="back" aria-label="Xóa 1 số (giữ để xóa hết)">⌫</label>
   </div>
   <button class="btn" data-action="save">Lưu</button>
   <button class="btn ghost" data-action="del" id="fDel">Xóa khoản này</button>
@@ -281,7 +286,7 @@ body.sheet-open .toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
 (function(){
 'use strict';
 // Mỗi lần sửa app, tăng số này. sw.js tự lấy số này làm tên cache.
-var APP_VERSION='1.8';
+var APP_VERSION='1.9';
 var KEY='chitieu.v1';
 var DEFAULT_CATS=[
   {id:'an',icon:'🍜',name:'Ăn uống'},
