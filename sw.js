@@ -24,8 +24,10 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-function isPage(req, url) {
-  return req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
+// Chỉ trang chính của app (thư mục gốc hoặc index.html) mới đi qua cache.
+// Các trang .html khác (vd. haptic-test.html) để trình duyệt tự tải, không đụng vào cache của app.
+function isAppPage(url) {
+  return url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
 }
 
 // Trang chính: ưu tiên mạng (luôn lấy bản mới nhất, bỏ qua bộ nhớ đệm HTTP),
@@ -70,5 +72,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin) return;
   if (url.searchParams.has('check')) return; // kiểm tra phiên bản: đi thẳng ra mạng
   if (url.pathname.endsWith('/sw.js')) return;
-  e.respondWith(isPage(req, url) ? networkFirst(req, url) : staleWhileRevalidate(e, req));
+  if (isAppPage(url)) { e.respondWith(networkFirst(req, url)); return; }
+  if (req.mode === 'navigate' || url.pathname.endsWith('.html')) return;
+  e.respondWith(staleWhileRevalidate(e, req));
 });

@@ -130,6 +130,15 @@ button{font:inherit;color:inherit;cursor:pointer}
 .pad button{height:52px;border:0;border-radius:12px;background:var(--chip);font-size:24px;font-weight:500;
   font-variant-numeric:tabular-nums;touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:transform .06s,background-color .06s}
 .pad button:active{transform:scale(.96);background:var(--line)}
+/* Phản hồi khi bấm: phím lún xuống ngay khi chạm (không chờ :active vốn hay trễ trên iOS),
+   số tiền nảy nhẹ mỗi lần đổi, rung ngang khi bấm Lưu mà chưa nhập số */
+.pad button.pressed{transform:scale(.92);background:var(--line);transition:transform .04s,background-color .04s}
+.amt input{transform-origin:left center}
+.amt input.bump{animation:bump .16s ease-out}
+@keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.045)}100%{transform:scale(1)}}
+.amt.shake{animation:shake .32s ease-in-out}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
+@media (prefers-reduced-motion:reduce){.amt input.bump,.amt.shake{animation:none}.pad button.pressed{transform:none}}
 .pad .fn{font-size:19px;font-weight:600;color:var(--muted)}
 .meta{display:flex;gap:8px}
 .meta #fNote{flex:1;min-width:0}
@@ -272,7 +281,7 @@ body.sheet-open .toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
 (function(){
 'use strict';
 // Mỗi lần sửa app, tăng số này. sw.js tự lấy số này làm tên cache.
-var APP_VERSION='1.7';
+var APP_VERSION='1.8';
 var KEY='chitieu.v1';
 var DEFAULT_CATS=[
   {id:'an',icon:'🍜',name:'Ăn uống'},
@@ -625,7 +634,7 @@ function openSheet(id){
   $('#cal').hidden=true;$('#fDate').classList.remove('on');
   setKind(editing&&isIn(editing)?'in':'out');
   $('#fDel').hidden=!editing;
-  $('#amtBox').classList.remove('err');
+  $('#amtBox').classList.remove('err','shake');
   applyInputMode();
   $('#ov').classList.add('open');$('#sheet').classList.add('open');document.body.classList.add('sheet-open');
   if(!editing&&inputMode()==='kb')$('#fAmt').focus();
@@ -641,12 +650,14 @@ function applyInputMode(){
   $('#kbTog').textContent=kb?'🔢':'⌨️';
   $('#kbTog').setAttribute('aria-label',kb?'Dùng bàn phím số trong app':'Dùng bàn phím iPhone');
 }
+function replay(el,cls){el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);}
 function padPress(k){
-  var d=digits($('#fAmt').value);
+  var before=digits($('#fAmt').value),d=before;
   if(k==='back')d=d.slice(0,-1);
   else d=digits(d+k);
   setAmt(d);
   $('#amtBox').classList.remove('err');
+  if(d!==before)replay($('#fAmt'),'bump');
 }
 function closeSheet(){
   if(document.activeElement)document.activeElement.blur();
@@ -661,7 +672,7 @@ function setAmt(d){$('#fAmt').value=d?nf.format(Number(d)):'';}
 function saveForm(){
   var amount=Number(digits($('#fAmt').value))||0;
   if(amount<=0){
-    toast('Nhập số tiền');$('#amtBox').classList.add('err');
+    toast('Nhập số tiền');$('#amtBox').classList.add('err');replay($('#amtBox'),'shake');
     if(inputMode()==='kb')$('#fAmt').focus();
     return;
   }
@@ -869,13 +880,27 @@ var k000=document.querySelector('.k000');
 k000.addEventListener('mousedown',function(e){e.preventDefault();});
 /* Bàn phím số: bấm để nhập, giữ ⌫ khoảng nửa giây để xóa hết */
 (function(){
-  var pad=$('#pad'),holdT=null,held=false;
+  var pad=$('#pad'),holdT=null,held=false,pressed=null,pressedAt=0;
+  function release(){
+    clearTimeout(holdT);
+    if(!pressed)return;
+    var b=pressed;pressed=null;
+    // giữ trạng thái lún ít nhất ~90ms để mắt kịp thấy khi bấm rất nhanh
+    setTimeout(function(){b.classList.remove('pressed');},Math.max(0,90-(Date.now()-pressedAt)));
+  }
   pad.addEventListener('pointerdown',function(e){
-    var b=e.target.closest('[data-key="back"]');if(!b)return;
+    var k=e.target.closest('[data-key]');if(!k)return;
+    if(pressed)pressed.classList.remove('pressed');
+    pressed=k;pressedAt=Date.now();k.classList.add('pressed');
+    if(k.dataset.key!=='back')return;
     held=false;clearTimeout(holdT);
-    holdT=setTimeout(function(){held=true;setAmt('');},500);
+    holdT=setTimeout(function(){
+      held=true;
+      if(digits($('#fAmt').value)){setAmt('');replay($('#fAmt'),'bump');}
+    },500);
   });
-  ['pointerup','pointerleave','pointercancel'].forEach(function(t){pad.addEventListener(t,function(){clearTimeout(holdT);});});
+  ['pointerup','pointercancel'].forEach(function(t){document.addEventListener(t,release);});
+  pad.addEventListener('pointerleave',release);
   pad.addEventListener('click',function(e){
     var b=e.target.closest('[data-key]');if(!b)return;
     if(b.dataset.key==='back'&&held){held=false;return;}

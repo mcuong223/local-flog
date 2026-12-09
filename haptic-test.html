@@ -1,0 +1,157 @@
+<!doctype html>
+<!--
+  Trang THỬ RUNG (haptic) — tách biệt hoàn toàn với app.
+  Không được app liên kết tới, không nằm trong cache offline của app.
+  Muốn gỡ: chỉ cần xóa file này.
+-->
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151514" media="(prefers-color-scheme: dark)">
+<title>Thử rung</title>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1c1b19;--muted:#78746b;--line:#e7e3d9;--accent:#1f7a5a;--accent-ink:#fff;--chip:#efece4;--ok:#1f7a5a;--bad:#c2412d}
+@media (prefers-color-scheme:dark){:root{--bg:#151514;--card:#1f1f1d;--ink:#f1efe9;--muted:#9b978d;--line:#2f2e2b;--accent:#3fae84;--accent-ink:#0b1f16;--chip:#2a2926;--ok:#3fae84;--bad:#e8705c}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 32px)}
+.wrap{max-width:560px;margin:0 auto}
+h1{font-size:24px;margin:0 0 4px}
+p{margin:6px 0}
+.muted{color:var(--muted);font-size:14px}
+.info{background:var(--chip);border-radius:12px;padding:10px 12px;font-size:14px;margin:12px 0 18px}
+.info b{font-variant-numeric:tabular-nums}
+.case{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.case h2{font-size:16px;margin:0 0 2px;display:flex;align-items:center;gap:8px}
+.case h2 .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-size:13px;flex:none}
+.case .how{color:var(--muted);font-size:13px;margin:0 0 10px}
+.row{display:flex;align-items:center;gap:10px}
+.tap{position:relative;flex:1;height:64px;border:0;border-radius:14px;background:var(--chip);color:var(--ink);font:inherit;font-size:18px;font-weight:600;
+  display:grid;place-items:center;touch-action:manipulation;-webkit-user-select:none;user-select:none;overflow:hidden;cursor:pointer}
+.tap:active,.tap.pressed{background:var(--line);transform:scale(.97)}
+.cnt{min-width:56px;text-align:center;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+.cnt b{display:block;font-size:20px;color:var(--ink)}
+/* Biến thể 2: công tắc thật, trong suốt, phủ kín nút — ngón tay chạm thẳng vào công tắc */
+.cover{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:.011;cursor:pointer}
+/* Công tắc ẩn dùng cho biến thể 3, 4 (không dùng display:none để nó vẫn được vẽ) */
+.hid{position:absolute;width:1px;height:1px;opacity:.011;pointer-events:none;margin:0}
+.vote{display:flex;gap:8px;margin-top:10px}
+.vote button{flex:1;border:1px solid var(--line);background:none;color:var(--ink);border-radius:10px;padding:8px;font:inherit;font-size:14px}
+.vote button.on[data-v="yes"]{background:var(--ok);border-color:var(--ok);color:#fff}
+.vote button.on[data-v="no"]{background:var(--bad);border-color:var(--bad);color:#fff}
+.sum{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:18px}
+.sum pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,monospace;background:var(--chip);border-radius:10px;padding:10px;margin:8px 0}
+.btn{width:100%;border:0;border-radius:12px;padding:12px;font:inherit;font-weight:600;background:var(--accent);color:var(--accent-ink)}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Thử rung khi bấm</h1>
+  <p class="muted">Bấm từng nút bên dưới vài lần (trên iPhone, đã bật <i>Cài đặt → Âm thanh &amp; cảm ứng → Phản hồi hệ thống</i>), rồi đánh dấu nút nào có rung. Số đếm tăng là nút đã nhận lần bấm.</p>
+  <div class="info" id="info"></div>
+
+  <div class="case" data-id="1">
+    <h2><span class="n">1</span>Công tắc gốc của iOS</h2>
+    <p class="how">Mốc so sánh: công tắc thật, chạm trực tiếp. Nếu cái này cũng không rung thì máy đang tắt phản hồi hệ thống hoặc iOS không còn rung cho công tắc web.</p>
+    <div class="row"><div style="flex:1;display:flex;justify-content:center"><input type="checkbox" switch id="s1" style="transform:scale(1.6)"></div><div class="cnt"><b id="c1">0</b>lần</div></div>
+  </div>
+
+  <div class="case" data-id="2">
+    <h2><span class="n">2</span>Công tắc trong suốt phủ lên nút</h2>
+    <p class="how">Mỗi phím chính là một công tắc vô hình; ngón tay chạm thẳng vào nó. Đây là cách có khả năng còn chạy cao nhất.</p>
+    <div class="row"><div class="tap" id="t2">Bấm<input type="checkbox" switch class="cover" id="s2" aria-label="Thử 2"></div><div class="cnt"><b id="c2">0</b>lần</div></div>
+  </div>
+
+  <div class="case" data-id="3">
+    <h2><span class="n">3</span>Nút là nhãn của công tắc ẩn</h2>
+    <p class="how">Nút là &lt;label&gt; gắn với công tắc ẩn; trình duyệt tự bật/tắt công tắc khi chạm nhãn.</p>
+    <div class="row"><label class="tap" for="s3">Bấm</label><input type="checkbox" switch class="hid" id="s3" tabindex="-1" aria-hidden="true"><div class="cnt"><b id="c3">0</b>lần</div></div>
+  </div>
+
+  <div class="case" data-id="4">
+    <h2><span class="n">4</span>Code tự "bấm hộ" công tắc ẩn</h2>
+    <p class="how">Cách các thư viện như ios-haptics dùng: khi bấm nút thường, code gọi click() vào nhãn của công tắc ẩn. Được báo là Apple đã chặn từ iOS 26.5.</p>
+    <div class="row"><button class="tap" id="t4" type="button">Bấm</button><div class="cnt"><b id="c4">0</b>lần</div></div>
+    <label for="s4" id="l4" class="hid" aria-hidden="true"></label><input type="checkbox" switch class="hid" id="s4" tabindex="-1" aria-hidden="true">
+  </div>
+
+  <div class="case" data-id="5">
+    <h2><span class="n">5</span>navigator.vibrate()</h2>
+    <p class="how">API rung chuẩn của web. Chạy trên Android; iPhone không hỗ trợ.</p>
+    <div class="row"><button class="tap" id="t5" type="button">Bấm</button><div class="cnt"><b id="c5">0</b>lần</div></div>
+  </div>
+
+  <div class="sum">
+    <b>Kết quả</b>
+    <p class="muted">Đánh dấu Có rung / Không rung ở từng mục ở trên, rồi bấm nút dưới để sao chép kết quả gửi lại cho Claude.</p>
+    <pre id="out"></pre>
+    <button class="btn" id="copy" type="button">Sao chép kết quả</button>
+  </div>
+  <p class="muted" style="text-align:center;margin-top:18px"><a href="./">← Về app</a></p>
+</div>
+<script>
+(function(){
+  'use strict';
+  function $(s){return document.querySelector(s);}
+  var counts={1:0,2:0,3:0,4:0,5:0},votes={};
+  function bump(i){counts[i]++;$('#c'+i).textContent=counts[i];render();}
+
+  // Thông tin máy
+  var ua=navigator.userAgent,m=/OS (\d+)[_.](\d+)(?:[_.](\d+))?/.exec(ua);
+  var ios=m?m[1]+'.'+m[2]+(m[3]?'.'+m[3]:''):'không phải iOS';
+  var sw=document.createElement('input');sw.type='checkbox';sw.setAttribute('switch','');
+  var switchSupported=('switch' in sw);
+  var standalone=navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+  var info={ios:ios,switchSupported:switchSupported,vibrate:typeof navigator.vibrate==='function',standalone:standalone};
+  $('#info').innerHTML='iOS: <b>'+ios+'</b> · Công tắc web: <b>'+(switchSupported?'có':'không')+'</b> · navigator.vibrate: <b>'+(info.vibrate?'có':'không')+'</b> · Đang mở dạng app: <b>'+(standalone?'có':'không')+'</b>';
+
+  // 1: công tắc gốc
+  $('#s1').addEventListener('change',function(){bump(1);});
+  // 2: công tắc trong suốt phủ nút
+  $('#s2').addEventListener('change',function(){bump(2);});
+  $('#s2').addEventListener('pointerdown',function(){$('#t2').classList.add('pressed');});
+  ['pointerup','pointercancel','pointerleave'].forEach(function(t){$('#s2').addEventListener(t,function(){$('#t2').classList.remove('pressed');});});
+  // 3: label gắn công tắc ẩn
+  $('#s3').addEventListener('change',function(){bump(3);});
+  // 4: code bấm hộ
+  $('#t4').addEventListener('click',function(){$('#l4').click();bump(4);});
+  // 5: vibrate
+  $('#t5').addEventListener('click',function(){
+    var ok=false;try{ok=navigator.vibrate?navigator.vibrate(15):false;}catch(e){}
+    bump(5);
+  });
+
+  // Đánh dấu kết quả
+  document.querySelectorAll('.case').forEach(function(c){
+    var id=c.dataset.id,v=document.createElement('div');v.className='vote';
+    v.innerHTML='<button type="button" data-v="yes">Có rung</button><button type="button" data-v="no">Không rung</button>';
+    v.addEventListener('click',function(e){
+      var b=e.target.closest('button');if(!b)return;
+      votes[id]=b.dataset.v;
+      v.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b);});
+      render();
+    });
+    c.appendChild(v);
+  });
+  var names={1:'Công tắc gốc',2:'Công tắc trong suốt phủ nút',3:'Nhãn của công tắc ẩn',4:'Code bấm hộ',5:'navigator.vibrate'};
+  function render(){
+    var lines=['iOS '+ios+(standalone?' (mở dạng app)':' (Safari)')+', công tắc web: '+(switchSupported?'có':'không')];
+    for(var i=1;i<=5;i++)lines.push(i+'. '+names[i]+': '+(votes[i]==='yes'?'CÓ rung':votes[i]==='no'?'không rung':'chưa thử')+' ('+counts[i]+' lần bấm)');
+    $('#out').textContent=lines.join('\n');
+  }
+  render();
+  $('#copy').addEventListener('click',function(){
+    var t=$('#out').textContent;
+    function done(){$('#copy').textContent='Đã sao chép ✓';setTimeout(function(){$('#copy').textContent='Sao chép kết quả';},1500);}
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,function(){fallback();});
+    else fallback();
+    function fallback(){var r=document.createRange();r.selectNodeContents($('#out'));var s=getSelection();s.removeAllRanges();s.addRange(r);try{document.execCommand('copy');done();}catch(e){}}
+  });
+})();
+</script>
+</body>
+</html>
