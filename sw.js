@@ -2,7 +2,11 @@
 // Tên cache lấy theo APP_VERSION trong index.html (truyền qua ?v=...),
 // nên khi cập nhật app chỉ cần tăng APP_VERSION.
 const VERSION = new URL(self.location.href).searchParams.get('v') || '0';
-const CACHE = 'chitieu-' + VERSION;
+const PREFIX = 'chitieu-';
+const CACHE = PREFIX + VERSION;
+// Thư mục gốc của app (vd. /local-flog/). App "Thu nhập" ở thư mục con thu-nhap/ có service worker riêng.
+const SCOPE = new URL('./', self.location).pathname;
+const OTHER_APPS = [SCOPE + 'thu-nhap/'];
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 // Chờ mạng tối đa bấy nhiêu ms khi mở app, quá thì dùng bản đã lưu cho nhanh
 const NETWORK_TIMEOUT = 3000;
@@ -19,7 +23,8 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      // chỉ xóa cache cũ của chính app này, không đụng vào cache của app Thu nhập
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -27,7 +32,7 @@ self.addEventListener('activate', (e) => {
 // Chỉ trang chính của app (thư mục gốc hoặc index.html) mới đi qua cache.
 // Các trang .html khác (vd. haptic-test.html) để trình duyệt tự tải, không đụng vào cache của app.
 function isAppPage(url) {
-  return url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
+  return url.pathname === SCOPE || url.pathname === SCOPE + 'index.html';
 }
 
 // Trang chính: ưu tiên mạng (luôn lấy bản mới nhất, bỏ qua bộ nhớ đệm HTTP),
@@ -72,6 +77,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin) return;
   if (url.searchParams.has('check')) return; // kiểm tra phiên bản: đi thẳng ra mạng
   if (url.pathname.endsWith('/sw.js')) return;
+  if (OTHER_APPS.some((p) => url.pathname.startsWith(p))) return; // app khác: không xử lý
   if (isAppPage(url)) { e.respondWith(networkFirst(req, url)); return; }
   if (req.mode === 'navigate' || url.pathname.endsWith('.html')) return;
   e.respondWith(staleWhileRevalidate(e, req));
