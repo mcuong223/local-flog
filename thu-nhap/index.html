@@ -34,7 +34,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .wrap{max-width:560px;margin:0 auto;padding:0 16px}
 
 /* Header */
-.top{display:flex;align-items:center;justify-content:space-between;padding-top:12px}
+.brand{display:flex;align-items:center;gap:8px;padding-top:12px;font-size:15px;font-weight:600;color:var(--muted)}
+.brand img{width:26px;height:26px;border-radius:7px;display:block;flex:none}
+.top{display:flex;align-items:center;justify-content:space-between;padding-top:10px}
 .navbtn{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:20px;line-height:1}
 .navbtn:disabled{opacity:.35}
 .mlabel{font-weight:600;font-size:17px}
@@ -209,6 +211,7 @@ body.sheet-open .toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
 <body>
 <div class="topcap" aria-hidden="true"></div>
 <div class="wrap">
+  <div class="brand"><img src="ghost-180.png" alt="" width="26" height="26"><span>Thu nhập</span></div>
   <div class="top">
     <button class="navbtn" data-action="prev" aria-label="Tháng trước">‹</button>
     <div class="mlabel" id="mlabel"></div>
@@ -270,7 +273,7 @@ body.sheet-open .toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
 (function(){
 'use strict';
 // Mỗi lần sửa app, tăng số này. sw.js tự lấy số này làm tên cache.
-var APP_VERSION='1.2';
+var APP_VERSION='1.3';
 var KEY='thunhap.v1';
 var DEFAULT_CATS=[
   {id:'an',icon:'🍜',name:'Ăn uống'},
@@ -405,6 +408,7 @@ function render(){
   else if(view.tab==='stats')html=renderStats(items,total,ins(all));
   else html=renderSettings();
   $('#main').innerHTML=html;
+  if(view.tab==='settings')renderSnaps();
 }
 
 var updateReady=false;
@@ -519,6 +523,8 @@ function renderSettings(){
       return '<div class="row"><span class="ico">'+esc(c.icon)+'</span><span class="rmain">'+esc(c.name)+'</span><button class="x" data-delinc="'+esc(c.id)+'" aria-label="Xóa '+esc(c.name)+'">✕</button></div>';
     }).join('')+'</div>'+
     '<div class="addcat"><input id="niIcon" class="field icon" placeholder="💵" aria-label="Biểu tượng"><input id="niName" class="field" placeholder="Tên danh mục thu mới" maxlength="30"><button class="btn sm" data-action="addinc">Thêm</button></div>'+
+    '<div class="h">Sao lưu tự động</div><div class="card" id="snaps"><div class="row"><span class="rmain rsub">Đang tải…</span></div></div>'+
+    '<p class="note">Mỗi ngày, lần đầu mở app, app tự lưu một bản trong máy (chỉ khi dữ liệu có thay đổi, giữ '+SNAP_KEEP+' bản gần nhất) để lấy lại khi lỡ tay xóa hoặc sửa nhầm. Các bản này nằm trong app, nên vẫn cần <b>Sao lưu</b> ra file để phòng khi xóa app hay đổi máy.</p>'+
     '<div class="h">Dữ liệu</div><div class="card">'+
       '<button class="row" data-action="backup"><span class="ico">💾</span><span class="rmain"><span class="rtitle">Sao lưu</span><span class="rsub">Lưu file .json vào Tệp / iCloud Drive</span></span></button>'+
       '<button class="row" data-action="restore"><span class="ico">♻️</span><span class="rmain"><span class="rtitle">Khôi phục từ bản sao lưu</span><span class="rsub">Thay thế toàn bộ dữ liệu hiện tại</span></span></button>'+
@@ -717,16 +723,81 @@ function resetView(){
 }
 function moneyInput(el){var d=el.value.replace(/\D/g,'').slice(0,13);return d===''?null:Number(d);}
 
+/* ---------- Sao lưu tự động ----------
+   Lần mở app đầu tiên mỗi ngày (kể cả khi quay lại app đang chạy nền sang ngày mới), lưu một bản
+   sao dữ liệu vào IndexedDB riêng của app này. Chỉ lưu khi dữ liệu khác bản gần nhất; giữ SNAP_KEEP bản.
+   Bản lưu nằm trong máy: dùng khi lỡ tay xóa/sửa; KHÔNG thay được sao lưu ra file khi xóa app/đổi máy. */
+var SNAP_DB='thunhap-backup',SNAP_DAY_KEY='thunhap.autoDay',SNAP_KEEP=14,snapCache=[];
+function snapDb(){
+  return new Promise(function(res,rej){
+    if(!window.indexedDB){rej(new Error('no indexedDB'));return;}
+    var r=indexedDB.open(SNAP_DB,1);
+    r.onupgradeneeded=function(){r.result.createObjectStore('snaps',{keyPath:'ts'});};
+    r.onsuccess=function(){res(r.result);};
+    r.onerror=function(){rej(r.error);};
+  });
+}
+function snapList(){
+  return snapDb().then(function(db){return new Promise(function(res,rej){
+    var out=[],c=db.transaction('snaps','readonly').objectStore('snaps').openCursor(null,'prev');
+    c.onsuccess=function(){var cur=c.result;if(cur){out.push(cur.value);cur.continue();}else res(out);};
+    c.onerror=function(){rej(c.error);};
+  });});
+}
+function snapAdd(note){
+  var data=JSON.stringify(state);
+  return snapList().then(function(list){
+    if(list.length&&list[0].data===data)return false; // không có gì thay đổi so với bản gần nhất
+    return snapDb().then(function(db){return new Promise(function(res,rej){
+      var tx=db.transaction('snaps','readwrite'),st=tx.objectStore('snaps');
+      st.put({ts:Date.now(),day:ymd(new Date()),n:state.expenses.length,note:note||'',data:data});
+      list.slice(SNAP_KEEP-1).forEach(function(x){st.delete(x.ts);});
+      tx.oncomplete=function(){res(true);};tx.onerror=function(){rej(tx.error);};
+    });});
+  });
+}
+function autoBackup(){
+  var day=ymd(new Date()),last=null;
+  try{last=localStorage.getItem(SNAP_DAY_KEY);}catch(e){}
+  if(last===day||!state.expenses.length)return;
+  snapAdd('Tự động').then(function(){
+    try{localStorage.setItem(SNAP_DAY_KEY,day);}catch(e){}
+    if(view.tab==='settings')renderSnaps();
+  }).catch(function(){});
+}
+function snapTime(x){var d=new Date(x.ts);return dayLabel(x.day)+', '+pad(d.getHours())+':'+pad(d.getMinutes());}
+function renderSnaps(){
+  var box=document.getElementById('snaps');if(!box)return;
+  snapList().then(function(list){
+    snapCache=list;box=document.getElementById('snaps');if(!box)return;
+    if(!list.length){box.innerHTML='<div class="row"><span class="rmain rsub">Chưa có bản nào. App sẽ tự lưu vào lần mở đầu tiên mỗi ngày.</span></div>';return;}
+    box.innerHTML=list.map(function(x){
+      return '<div class="row"><span class="ico">🗂️</span><span class="rmain"><span class="rtitle">'+esc(snapTime(x))+'</span><span class="rsub">'+x.n+' khoản'+(x.note?' · '+esc(x.note):'')+'</span></span><button class="btn sm" data-snap="'+x.ts+'">Khôi phục</button></div>';
+    }).join('');
+  }).catch(function(){var b=document.getElementById('snaps');if(b)b.innerHTML='<div class="row"><span class="rmain rsub">Máy này không hỗ trợ lưu tự động.</span></div>';});
+}
+function restoreSnap(ts){
+  var x=snapCache.filter(function(s){return String(s.ts)===String(ts);})[0];if(!x)return;
+  var d;try{d=JSON.parse(x.data);}catch(e){d=null;}
+  if(!valid(d)){toast('Bản lưu bị lỗi');return;}
+  if(!confirm('Khôi phục bản lưu "'+snapTime(x)+'" ('+x.n+' khoản)?\nDữ liệu hiện tại ('+state.expenses.length+' khoản) sẽ được lưu thành một bản trước khi khôi phục, nên vẫn lấy lại được.'))return;
+  snapAdd('Trước khi khôi phục').catch(function(){}).then(function(){
+    state=fixState(d);prefs=state.prefs;
+    save();render();toast('Đã khôi phục '+x.n+' khoản');
+  });
+}
+
 /* ---------- Toast ---------- */
 var tt;
 function toast(msg){var el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(tt);tt=setTimeout(function(){el.classList.remove('show');},1800);}
 
 /* ---------- Events ---------- */
 document.addEventListener('click',function(ev){
-  var el=ev.target.closest('[data-action],[data-edit],[data-statcat],[data-delcat],[data-delinc],[data-fixcat],[data-tab],[data-cat],[data-kind]');
+  var el=ev.target.closest('[data-action],[data-edit],[data-snap],[data-statcat],[data-delcat],[data-delinc],[data-fixcat],[data-tab],[data-cat],[data-kind]');
   if(!el)return;
   if(el.dataset.tab){view.tab=el.dataset.tab;render();window.scrollTo(0,0);return;}
   if(el.dataset.edit){openSheet(el.dataset.edit);return;}
+  if(el.dataset.snap){restoreSnap(el.dataset.snap);return;}
   if(el.dataset.statcat){
     var sc=el.dataset.statcat;
     view.openCat=view.openCat===sc?null:sc;view.showAll=false;render();
@@ -867,9 +938,10 @@ function checkUpdate(){
     }
   }).catch(function(){});
 }
-document.addEventListener('visibilitychange',function(){if(!document.hidden){render();checkUpdate();}});
+document.addEventListener('visibilitychange',function(){if(!document.hidden){render();checkUpdate();autoBackup();}});
 
 render();
+autoBackup();
 
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
   window.addEventListener('load',function(){
