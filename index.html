@@ -182,7 +182,7 @@ button{touch-action:manipulation}
 .bal b{display:block;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .inc{color:var(--down)}
 .neg{color:var(--danger)}
-.setup{color:var(--accent)}
+.setup,.bal .bl.setup{color:var(--accent)}
 .balset{display:flex;gap:8px;margin-top:10px}
 .balset .btn.sm,.addcat .btn.sm{align-self:flex-start;min-height:0;height:46px}
 /* Chọn Chi / Thu trong form */
@@ -286,7 +286,7 @@ body.sheet-open .toast{bottom:auto;top:calc(16px + env(safe-area-inset-top))}
 (function(){
 'use strict';
 // Mỗi lần sửa app, tăng số này. sw.js tự lấy số này làm tên cache.
-var APP_VERSION='1.9';
+var APP_VERSION='1.10';
 var KEY='chitieu.v1';
 var DEFAULT_CATS=[
   {id:'an',icon:'🍜',name:'Ăn uống'},
@@ -433,7 +433,8 @@ function render(){
   var bal=balance();
   $('#bal').innerHTML='<div><span class="bl">Thu tháng '+(view.m+1)+'</span><b class="'+(incSum?'inc':'')+'">'+(incSum?'+':'')+money(incSum)+'</b></div>'+
     '<button type="button" data-action="gobal"><span class="bl">Số dư ví</span>'+
-    (state.opening===null?'<b class="setup">Thiết lập ›</b>':'<b class="'+(bal<0?'neg':'')+'">'+moneyS(bal)+'</b>')+'</button>';
+    '<b class="'+(bal<0?'neg':'')+'">'+moneyS(bal)+'</b>'+
+    (state.opening===null?'<span class="bl setup">Chưa có số dư đầu ›</span>':'')+'</button>';
 
   document.querySelectorAll('.seg button').forEach(function(b){b.classList.toggle('on',b.dataset.tab===view.tab);});
   var html='';
@@ -541,8 +542,8 @@ function renderSettings(){
   var nIn=ins(state.expenses).length,nOut=state.expenses.length-nIn;
   return '<div class="h">Ví đang dùng</div><div class="card">'+
       '<div class="row"><span class="ico">'+esc(w.icon)+'</span><span class="rmain"><span class="rtitle">'+esc(w.name)+'</span>'+
-      '<span class="rsub">'+(noBal?'Chưa thiết lập số dư':'Số dư đầu (tự tính): '+moneyS(state.opening))+'</span></span>'+
-      '<span class="ramt'+(bal<0&&!noBal?' neg':'')+'">'+(noBal?'—':moneyS(bal))+'</span></div></div>'+
+      '<span class="rsub">'+(noBal?'Chưa có số dư đầu: đang tính thu − chi từ 0':'Số dư đầu (tự tính): '+moneyS(state.opening))+'</span></span>'+
+      '<span class="ramt'+(bal<0?' neg':'')+'">'+moneyS(bal)+'</span></div></div>'+
     '<div class="balset"><input id="balIn" class="field money-in" inputmode="numeric" autocomplete="off" placeholder="Số dư thực tế hiện tại"><button class="btn sm" data-action="setbal">'+(noBal?'Thiết lập':'Cập nhật')+'</button></div>'+
     '<p class="note" style="padding-top:0">Nhập số tiền thực tế đang có trong ví lúc này. App tự tính ngược số dư đầu từ các khoản đã ghi, nên số dư luôn khớp với ví thật. Lệch thì cứ nhập lại.</p>'+
     '<div class="addcat"><input id="wIcon" class="field icon" value="'+esc(w.icon)+'" aria-label="Biểu tượng ví"><input id="wName" class="field" value="'+esc(w.name)+'" maxlength="30" aria-label="Tên ví"><button class="btn sm" data-action="renamewallet">Đổi tên</button></div>'+
@@ -768,7 +769,7 @@ function openWallets(){
   $('#wlist').innerHTML=db.wallets.map(function(w){
     var noBal=w.data.opening===null,b=balOf(w.data);
     return '<button class="row" data-wallet="'+esc(w.id)+'"><span class="ico">'+esc(w.icon)+'</span><span class="rmain"><span class="rtitle">'+esc(w.name)+'</span>'+
-      '<span class="rsub'+(!noBal&&b<0?' neg':'')+'">'+(noBal?'Chưa thiết lập số dư':'Số dư '+moneyS(b))+'</span></span>'+
+      '<span class="rsub'+(b<0?' neg':'')+'">Số dư '+moneyS(b)+(noBal?' · chưa có số dư đầu':'')+'</span></span>'+
       (w.id===db.active?'<span class="ck" aria-label="Đang dùng">✓</span>':'')+'</button>';
   }).join('');
   $('#nwIcon').value='';$('#nwName').value='';$('#nwBal').value='';
