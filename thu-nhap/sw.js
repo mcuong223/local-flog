@@ -7,7 +7,7 @@ const CACHE = PREFIX + VERSION;
 // Thư mục của app Thu nhập (vd. /local-flog/thu-nhap/). Tách riêng với app Chi tiêu ở thư mục cha.
 const SCOPE = new URL('./', self.location).pathname;
 const OTHER_APPS = [];
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './ghost-192.png', './ghost-512.png', './ghost-180.png'];
 // Chờ mạng tối đa bấy nhiêu ms khi mở app, quá thì dùng bản đã lưu cho nhanh
 const NETWORK_TIMEOUT = 3000;
 
