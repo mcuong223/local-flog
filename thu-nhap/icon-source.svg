@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="100%" height="100%" fill="#2563eb"/>
+  <!-- thân con ma: đầu tròn, đuôi 3 múi -->
+  <path fill="#ffffff" d="M116,226 A140,140 0 0 1 396,226 L396,382
+    A46.67,46.67 0 0 1 302.67,382 A46.67,46.67 0 0 1 209.33,382 A46.67,46.67 0 0 1 116,382 Z"/>
+  <!-- mắt -->
+  <ellipse cx="206" cy="232" rx="22" ry="31" fill="#17306e"/>
+  <ellipse cx="306" cy="232" rx="22" ry="31" fill="#17306e"/>
+  <ellipse cx="213" cy="220" rx="7" ry="9" fill="#ffffff"/>
+  <ellipse cx="313" cy="220" rx="7" ry="9" fill="#ffffff"/>
+  <!-- miệng chữ o -->
+  <ellipse cx="256" cy="300" rx="15" ry="19" fill="#17306e"/>
+  <!-- má hồng -->
+  <ellipse cx="176" cy="282" rx="18" ry="10" fill="#93c5fd" opacity=".9"/>
+  <ellipse cx="336" cy="282" rx="18" ry="10" fill="#93c5fd" opacity=".9"/>
+</svg>
